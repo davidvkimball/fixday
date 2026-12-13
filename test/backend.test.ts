@@ -295,6 +295,17 @@ test('a tier a person set by hand is shown and kept, unless they ask to replace 
   assert.deepEqual(issues.get(key)!.labels, ['fixday-routine']);
 });
 
+test('a hand-set label never holds a safety emergency below emergency', async () => {
+  const key = add('I smell gas in the hallway', 'Unit 3B');
+  issues.get(key)!.labels.push('fixday-routine');
+  const v = await call('panel', onIssue(key));
+  assert.equal(v.triage.tier, 'emergency');
+  assert.equal(v.override, undefined);
+  const applied = await app.actionApplyTriage({ issueKey: key });
+  assert.equal(applied.label, 'fixday-emergency');
+  assert.deepEqual(issues.get(key)!.labels, ['fixday-emergency']);
+});
+
 test('applying twice adds no second note', async () => {
   const key = add('No hot water', 'Apartment 4');
   await call('apply', onIssue(key));

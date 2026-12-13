@@ -50,12 +50,13 @@ async function lastApplied(key: string): Promise<Tier | undefined> {
 
 /**
  * Where a request stands. applied: Fixday's current tier is on it and Fixday finished applying it.
- * override: a person put a different tier label on it (not one Fixday wrote). Anything else can be applied.
+ * override: a person put a different tier label on it (not one Fixday wrote), except on a safety emergency. Anything else can be applied.
  */
 function standing(req: Request, t: Triage, last: Tier | undefined): { applied: boolean; override?: Tier } {
   const set = labelled(req);
   if (set === t.tier && last === t.tier) return { applied: true };
-  if (set && set !== t.tier && set !== last) return { applied: false, override: set };
+  // A safety emergency (gas, CO, trapped...) is never held below emergency by a label, whoever set it.
+  if (set && set !== t.tier && set !== last && !(t.safetyLine && t.tier === 'emergency')) return { applied: false, override: set };
   return { applied: false };
 }
 
