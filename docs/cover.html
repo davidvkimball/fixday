@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fixday cover</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  html, body { width: 1500px; height: 1000px; overflow: hidden; }
+  body { font-family: Inter, "Adwaita Sans", "Liberation Sans", sans-serif; background: #F4F1EA; color: #172B4D; display: grid; grid-template-columns: 560px 1fr; gap: 56px; padding: 84px 80px; }
+  .brand { display: flex; align-items: center; gap: 16px; font-size: 40px; font-weight: 700; letter-spacing: -1px; }
+  .brand svg { width: 60px; height: 60px; }
+  h1 { font-size: 72px; line-height: 1.04; letter-spacing: -2.5px; margin-top: 120px; }
+  h1 em { font-style: normal; color: #C9372C; }
+  .sub { font-size: 27px; line-height: 1.4; color: #44546F; margin-top: 28px; }
+  .rule { margin-top: 44px; padding: 20px 24px; background: #fff; border-left: 6px solid #C9372C; border-radius: 6px; font-size: 21px; line-height: 1.45; color: #2C3E5D; }
+  .rule b { color: #172B4D; }
+  .panel { background: #fff; border-radius: 14px; box-shadow: 0 2px 0 #E2DCCF, 0 24px 60px -30px rgba(23,43,77,.35); padding: 36px 40px; align-self: center; }
+  .panel h2 { font-size: 30px; letter-spacing: -.5px; }
+  .tiles { display: flex; gap: 14px; margin: 22px 0 18px; }
+  .tile { flex: 1; background: #F7F8F9; border-radius: 8px; padding: 14px 18px; }
+  .tile b { display: block; font-size: 40px; letter-spacing: -1px; }
+  .loz { display: inline-block; font-size: 14px; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; padding: 3px 7px; border-radius: 4px; }
+  .em { background: #C9372C; color: #fff; }
+  .ur { background: #F8E6A0; color: #533F04; }
+  .ro { background: #DCDFE4; color: #44546F; }
+  .row { padding: 15px 0; border-top: 1px solid #DCDFE4; }
+  .row .top { display: flex; align-items: center; gap: 12px; font-size: 21px; }
+  .row .key { color: #0C66E4; font-weight: 600; }
+  .row .meta { font-size: 15.5px; color: #626F86; margin-top: 6px; }
+  .btns { display: flex; gap: 10px; margin-bottom: 6px; }
+  .btn { font-size: 17px; font-weight: 600; padding: 9px 14px; border-radius: 4px; background: #F1F2F4; color: #172B4D; }
+  .btn.p { background: #0C66E4; color: #fff; }
+</style>
+</head>
+<body>
+  <div>
+    <div class="brand"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#C9372C"/><path d="M14 30 32 15l18 15v19H14z" fill="none" stroke="#fff" stroke-width="4.5" stroke-linejoin="round"/><path d="M32 27v10M32 42v.5" stroke="#fff" stroke-width="4.5" stroke-linecap="round"/></svg>Fixday</div>
+    <h1>Gas leak or dripping tap?<br><em>Know first.</em></h1>
+    <p class="sub">Maintenance triage for property managers in Jira Service Management, with a Rovo agent that drafts the tenant reply and the work order.</p>
+    <p class="rule"><b>Fixed safety rules.</b> Gas, water near electrics, sparking, flooding, sewage, no heat in freezing weather: always an emergency, with what to tell the tenant word for word.</p>
+  </div>
+  <div class="panel">
+    <h2>Open requests, triaged</h2>
+    <div class="tiles">
+      <div class="tile"><b>3</b><span class="loz em">Emergency</span></div>
+      <div class="tile"><b>1</b><span class="loz ur">Urgent</span></div>
+      <div class="tile"><b>2</b><span class="loz ro">Routine</span></div>
+    </div>
+    <div class="btns"><span class="btn p">Apply triage to 6 requests</span><span class="btn">Create sample requests</span></div>
+    <div class="row"><div class="top"><span class="loz em">Emergency</span><span class="key">MAINT-1</span>Smell of gas in the kitchen</div><div class="meta">Gas smell or leak (safety rule) · Gas utility, then a licensed gas plumber · Unit 3B · in 4 h</div></div>
+    <div class="row"><div class="top"><span class="loz em">Emergency</span><span class="key">MAINT-2</span>Water dripping from the ceiling light</div><div class="meta">Water near electrics (safety rule) · Electrician · Unit 12 · in 4 h</div></div>
+    <div class="row"><div class="top"><span class="loz em">Emergency</span><span class="key">MAINT-3</span>Heat not working</div><div class="meta">No heat in freezing weather (safety rule) · Heating and cooling (HVAC) · Unit 7A · in 4 h</div></div>
+    <div class="row"><div class="top"><span class="loz ur">Urgent</span><span class="key">MAINT-4</span>No hot water</div><div class="meta">No hot water · Plumber · Unit 4 · in 24 h</div></div>
+    <div class="row"><div class="top"><span class="loz ro">Routine</span><span class="key">MAINT-5</span>Kitchen faucet dripping</div><div class="meta">Dripping tap or running toilet · Plumber · Unit 2C · in 7 days</div></div>
+    <div class="row"><div class="top"><span class="loz ro">Routine</span><span class="key">MAINT-6</span>Dishwasher makes a grinding noise</div><div class="meta">Appliance problem · Appliance repair · Unit 9 · in 7 days</div></div>
+  </div>
+</body>
+</html>
