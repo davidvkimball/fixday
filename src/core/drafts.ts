@@ -44,13 +44,13 @@ export function tenantReply(req: RequestInfo, t: Triage, timeZone?: string): str
   const hello = firstName(req.reporter) ? `Hi ${firstName(req.reporter)},` : 'Hello,';
   const lines = [hello, ''];
   if (t.tier === 'emergency') {
-    lines.push(`Thank you for reporting this. We are treating it as an emergency (${t.reason.toLowerCase()}).`);
+    lines.push(`Thank you for reporting this. We are treating it as an emergency (${t.reason.split(":")[0].toLowerCase()}).`);
     if (t.safety) lines.push('', `Right now: ${t.safety}`);
     lines.push('', `We are calling in ${WHO[t.trade]} and aim to have someone with you by ${when(t.respondBy, timeZone)}.`);
   } else if (t.tier === 'urgent') {
-    lines.push(`Thank you for letting us know about this (${t.reason.toLowerCase()}). We have marked it urgent.`, '', `We are booking ${WHO[t.trade]} and will confirm a visit by ${when(t.respondBy, timeZone)}.`);
+    lines.push(`Thank you for letting us know about this (${t.reason.split(":")[0].toLowerCase()}). We have marked it urgent.`, '', `We are booking ${WHO[t.trade]} and will confirm a visit by ${when(t.respondBy, timeZone)}.`);
   } else {
-    lines.push(`Thank you for the request (${t.reason.toLowerCase()}). We have added it to our repair schedule.`, '', `We will contact you to arrange a time with ${WHO[t.trade]} by ${when(t.respondBy, timeZone)}.`);
+    lines.push(`Thank you for the request (${t.reason.split(":")[0].toLowerCase()}). We have added it to our repair schedule.`, '', `We will contact you to arrange a time with ${WHO[t.trade]} by ${when(t.respondBy, timeZone)}.`);
   }
   lines.push('', 'If anything changes or gets worse, reply here. If anyone is in danger, call 911 first.', '', `Reference: ${req.key}`);
   return lines.join('\n');

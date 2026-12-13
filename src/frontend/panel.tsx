@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import ForgeReconciler, { Box, Button, Heading, Inline, Label, Lozenge, SectionMessage, Spinner, Stack, Strong, Text, TextArea, xcss } from '@forge/react';
-import { invoke } from '@forge/bridge';
+import { invoke, view } from '@forge/bridge';
 import type { Tier, Triage } from '../core/triage';
 
 interface PanelData {
@@ -8,6 +8,7 @@ interface PanelData {
   triage?: Triage;
   respondByText?: string;
   applied?: boolean;
+  override?: Tier;
   reply?: string;
   workOrder?: string;
   error?: string;
@@ -36,11 +37,14 @@ function App() {
     setBusy(true);
     setNotice(null);
     try {
-      const r = (await invoke('apply')) as { error?: string; label?: string; dueDate?: string; dueSet?: boolean };
+      const r = (await invoke('apply')) as { error?: string; label?: string; dueDate?: string; dueSet?: boolean; unchanged?: boolean };
       if (r.error) setNotice({ appearance: 'error', text: r.error });
+      else if (r.unchanged) setNotice({ appearance: 'success', text: 'Already applied: nothing changed.' });
       else {
-        setNotice({ appearance: 'success', text: `Labelled ${r.label}${r.dueSet ? `, due ${r.dueDate}` : ` (this request type has no due date, so the date is in the note)`}, and added an internal note. Reload to see them.` });
+        setNotice({ appearance: 'success', text: `Labelled ${r.label}${r.dueSet ? `, due ${r.dueDate}` : ` (this request type has no due date, so the date is in the note)`}, and added an internal note.` });
         await load();
+        // Ask Jira to redraw the request so the label, due date and note show without a reload.
+        view.refresh().catch(() => undefined);
       }
     } catch {
       setNotice({ appearance: 'error', text: 'That did not work. Check your connection and try again.' });
@@ -98,13 +102,18 @@ function App() {
           {t.alsoMatched.length > 0 && <Text color="color.text.subtle">{`Also mentioned: ${t.alsoMatched.join(', ')}`}</Text>}
         </Stack>
       </Box>
+      {data.override && (
+        <SectionMessage appearance="warning" title={`Someone set this to ${TIER_LOOK[data.override].label}`}>
+          <Text>{`The request is labelled fixday-${data.override}, and Fixday's rules say ${look.label}. Fixday leaves a person's choice alone; Apply Fixday's tier replaces it.`}</Text>
+        </SectionMessage>
+      )}
       {notice && (
         <SectionMessage appearance={notice.appearance}>
           <Text>{notice.text}</Text>
         </SectionMessage>
       )}
       <Inline space="space.100" shouldWrap>
-        <Button appearance="primary" onClick={apply} isDisabled={busy}>{busy ? 'Applying...' : data.applied ? 'Apply again' : 'Apply triage'}</Button>
+        {!data.applied && <Button appearance="primary" onClick={apply} isDisabled={busy}>{busy ? 'Applying...' : data.override ? "Apply Fixday's tier" : 'Apply triage'}</Button>}
         <Button onClick={() => setShow(show === 'reply' ? null : 'reply')}>{show === 'reply' ? 'Hide tenant reply' : 'Tenant reply'}</Button>
         <Button onClick={() => setShow(show === 'order' ? null : 'order')}>{show === 'order' ? 'Hide work order' : 'Work order'}</Button>
       </Inline>

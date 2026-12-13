@@ -34,6 +34,7 @@ modules:
         - draft-work-order
         - apply-triage
         - triage-queue
+        - check-reply
   action:
     - key: triage-request
       name: Triage request
@@ -92,6 +93,32 @@ modules:
           required: false
           description: The request's key, like MAINT-12. Leave empty to use the
             request the user is looking at.
+        replaceManagerTier:
+          title: Replace a manager's tier
+          type: boolean
+          required: false
+          description: Only true when a person already set a different tier label
+            and the user explicitly asked to replace it with Fixday's tier.
+    - key: check-reply
+      name: Check tenant reply
+      function: fn-check-reply
+      actionVerb: GET
+      description: Checks a tenant reply you rewrote. Returns ok, or the lines
+        that must go back in word for word (the safety instruction, the 911
+        line and the reference). Run it on every rewritten reply before showing
+        it.
+      inputs:
+        issueKey:
+          title: Request key
+          type: string
+          required: false
+          description: The request's key, like MAINT-12. Leave empty to use the
+            request the user is looking at.
+        reply:
+          title: Reply text
+          type: string
+          required: true
+          description: The full reply text you plan to show the user.
     - key: triage-queue
       name: Triage queue
       function: fn-queue
@@ -124,6 +151,8 @@ modules:
       handler: index.actionQueue
     - key: fn-created
       handler: index.onIssueCreated
+    - key: fn-check-reply
+      handler: index.actionCheckReply
 resources:
   - key: panel
     path: src/frontend/panel.tsx

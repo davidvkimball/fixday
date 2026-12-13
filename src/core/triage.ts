@@ -108,20 +108,27 @@ export interface TriageOptions {
   freezing?: boolean;
 }
 
-/** Freezing weather: said in the request, or the cold months. */
-export function isFreezing(text: string, createdAt: Date, override?: boolean): boolean {
-  if (typeof override === 'boolean') return override;
-  if (/\b(freezing|below zero|snow|snowing|icy|ice storm|frost|cold snap)\b/i.test(text)) return true;
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/** Freezing weather, and why: said in the request, a low temperature, or the cold months. */
+export function weather(text: string, createdAt: Date, override?: boolean): { cold: boolean; why: string } {
+  if (typeof override === 'boolean') return { cold: override, why: override ? 'freezing weather set by the caller' : 'not freezing, set by the caller' };
+  const word = /\b(freezing|below zero|snow|snowing|icy|ice storm|frost|cold snap)\b/i.exec(text);
+  if (word) return { cold: true, why: `the tenant says "${word[1].toLowerCase()}"` };
   // A temperature this low, inside or out, counts as freezing weather for a heating failure.
   // "50F", "50°F", "40 degrees", "5°C". A unit number like "Unit 2F" does not count.
   const deg = /(?<!\b(?:unit|apt|apartment|suite|room|no|number)\.?\s?|#\s?|\d)(-?\d{1,3})\s*(°\s*([fc])?|degrees?\s*([fc]\b|fahrenheit|celsius)?|([fc])\b)/i.exec(text);
   if (deg) {
     const n = Number(deg[1]);
-    const unit = (deg[3] ?? deg[4] ?? deg[5] ?? 'f').toLowerCase();
-    if (unit.startsWith('c') ? n <= 13 : n <= 55) return true;
+    const unit = (deg[3] ?? deg[4] ?? deg[5] ?? 'f').toLowerCase().startsWith('c') ? 'C' : 'F';
+    if (unit === 'C' ? n <= 13 : n <= 55) return { cold: true, why: `the tenant says it is ${n}${unit}` };
   }
   const m = createdAt.getUTCMonth();
-  return m >= 10 || m <= 2;
+  return m >= 10 || m <= 2 ? { cold: true, why: `it is ${MONTHS[m]}` } : { cold: false, why: `no cold mentioned and it is ${MONTHS[m]}` };
+}
+
+export function isFreezing(text: string, createdAt: Date, override?: boolean): boolean {
+  return weather(text, createdAt, override).cold;
 }
 
 const matchRule = (rule: Rule, text: string, cold: boolean) => (!rule.needsCold || cold) && rule.all.every((re) => re.test(text));
@@ -133,7 +140,8 @@ export function findUnit(text: string): string | undefined {
 
 export function triage(text: string, options: TriageOptions = {}): Triage {
   const created = options.createdAt ? new Date(options.createdAt) : new Date();
-  const cold = isFreezing(text, created, options.freezing);
+  const w = weather(text, created, options.freezing);
+  const cold = w.cold;
   const all = [...SAFETY, ...URGENT, ...ROUTINE];
   const matched = all.filter((rule) => matchRule(rule, text, cold));
   // Tier order: any safety rule wins, then urgent, then routine. Nothing can lower a safety match.
@@ -145,7 +153,8 @@ export function triage(text: string, options: TriageOptions = {}): Triage {
   const unit = findUnit(text);
   return {
     tier,
-    reason: top?.label ?? 'General repair',
+    // Heating failures say why the weather did or did not make them an emergency.
+    reason: top && (top.id === 'no-heat-cold' || top.id === 'no-heat') ? `${top.label}: ${w.why}` : top?.label ?? 'General repair',
     ruleId: top?.id ?? 'general',
     safetyLine: !!top && SAFETY.includes(top),
     trade,

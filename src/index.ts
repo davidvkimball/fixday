@@ -33,35 +33,56 @@ function triageNote(t: Triage, timeZone?: string): string {
   ].join('\n');
 }
 
+const TIERS = ['emergency', 'urgent', 'routine'] as const;
+
+/** The tier label already on the request (set by Fixday or by a person), if any. */
+function labelled(req: Request): Triage['tier'] | undefined {
+  return TIERS.find((tier) => req.labels.includes(`fixday-${tier}`));
+}
+
 function view(req: Request, t: Triage, timeZone?: string) {
+  const set = labelled(req);
   return {
     request: { key: req.key, summary: req.summary, reporter: req.reporter ?? '', createdAt: req.createdAt, url: req.url ?? '' },
     triage: t,
     respondByText: when(t.respondBy, timeZone),
-    applied: req.labels.includes(`fixday-${t.tier}`),
+    applied: set === t.tier,
+    // A person changed the tier label by hand: show it, never undo it silently.
+    ...(set && set !== t.tier ? { override: set } : {}),
     reply: tenantReply(req, t, timeZone),
     workOrder: workOrder(req, t, timeZone),
   };
 }
 
-async function doApply(key: string, timeZone?: string, as: Caller = 'user') {
+async function doApply(key: string, timeZone?: string, as: Caller = 'user', opts: { replaceOverride?: boolean } = {}) {
   const req = await getRequest(key, as);
   const t = triageRequest(req);
-  const { dueSet } = await applyTriage(key, `fixday-${t.tier}`, dueDate(t.respondBy, timeZone), triageNote(t, timeZone), as);
-  await kvs.set(`applied:${key}`, { tier: t.tier, at: new Date().toISOString() });
-  return { applied: true, key, tier: t.tier, label: `fixday-${t.tier}`, dueDate: dueDate(t.respondBy, timeZone), dueSet };
+  const label = `fixday-${t.tier}`;
+  const due = dueDate(t.respondBy, timeZone);
+  const set = labelled(req);
+  // Already applied with the same tier: nothing to write, so no second note.
+  if (set === t.tier) return { applied: true, unchanged: true, key, tier: t.tier, label, dueDate: due, dueSet: true };
+  // A person set a different tier: keep it unless they explicitly asked Fixday to replace it.
+  if (set && !opts.replaceOverride) return { applied: false, override: set, key, tier: t.tier, label, dueDate: due, dueSet: false };
+  const { dueSet } = await applyTriage(key, label, due, triageNote(t, timeZone), as);
+  return { applied: true, key, tier: t.tier, label, dueDate: due, dueSet };
 }
 
 const autoKey = (projectKey: string) => `auto:${projectKey}`;
+/** The project's auto-triage switch, with the time zone of the person who turned it on. */
+async function autoSetting(projectKey: string): Promise<{ on: boolean; timeZone?: string }> {
+  const v = (await kvs.get(autoKey(projectKey))) as { on?: boolean; timeZone?: string } | undefined;
+  return { on: v?.on === true, ...(v?.timeZone ? { timeZone: v.timeZone } : {}) };
+}
 
 async function queue(projectKey: string, timeZone?: string) {
-  const auto = (await kvs.get(autoKey(projectKey))) === true;
+  const auto = (await autoSetting(projectKey)).on;
   const list = (await openRequests(projectKey)).map((req) => ({ req, triage: triageRequest(req) })).sort(byPriority);
   return {
     projectKey,
     auto,
     counts: { emergency: list.filter((x) => x.triage.tier === 'emergency').length, urgent: list.filter((x) => x.triage.tier === 'urgent').length, routine: list.filter((x) => x.triage.tier === 'routine').length },
-    items: list.map(({ req, triage: t }) => ({ key: req.key, summary: req.summary, url: req.url ?? '', tier: t.tier, reason: t.reason, safetyLine: t.safetyLine, trade: t.tradeName, respondBy: t.respondBy, respondByText: when(t.respondBy, timeZone), applied: req.labels.includes(`fixday-${t.tier}`), unit: t.unit ?? '' })),
+    items: list.map(({ req, triage: t }) => ({ key: req.key, summary: req.summary, url: req.url ?? '', tier: t.tier, reason: t.reason, safetyLine: t.safetyLine, trade: t.tradeName, respondBy: t.respondBy, respondByText: when(t.respondBy, timeZone), applied: !!labelled(req), override: labelled(req) && labelled(req) !== t.tier ? labelled(req) : undefined, unit: t.unit ?? '' })),
   };
 }
 
@@ -90,7 +111,7 @@ resolver.define('apply', async ({ context }) => {
   const key = ctx(context).extension?.issue?.key;
   if (!key) return { error: 'Open Fixday from a request.' };
   try {
-    return await doApply(key, ctx(context).timezone);
+    return await doApply(key, ctx(context).timezone, 'user', { replaceOverride: true });
   } catch (e) {
     return fail(e);
   }
@@ -140,7 +161,8 @@ resolver.define('setAuto', async ({ context, payload }) => {
   const key = ctx(context).extension?.project?.key;
   if (!key) return { error: 'Open Fixday from a project.' };
   const on = (payload as { on?: unknown })?.on === true;
-  await kvs.set(autoKey(key), on);
+  const timeZone = ctx(context).timezone;
+  await kvs.set(autoKey(key), { on, ...(timeZone ? { timeZone } : {}) });
   return { auto: on };
 });
 
@@ -153,9 +175,10 @@ export async function onIssueCreated(event: any) {
   const key = String(event?.issue?.key ?? '');
   const projectKey = String(event?.issue?.fields?.project?.key ?? key.split('-')[0] ?? '');
   if (!ISSUE_KEY.test(key) || !PROJECT_KEY.test(projectKey)) return { skipped: 'no issue' };
-  if ((await kvs.get(autoKey(projectKey))) !== true) return { skipped: 'auto-triage is off' };
+  const auto = await autoSetting(projectKey);
+  if (!auto.on) return { skipped: 'auto-triage is off' };
   try {
-    return await doApply(key, undefined, 'app');
+    return await doApply(key, auto.timeZone, 'app');
   } catch (e) {
     console.error(`Fixday auto-triage failed for ${key}`, e);
     return fail(e);
@@ -213,7 +236,7 @@ export async function actionApplyTriage(payload: any) {
   const key = keyFrom(payload);
   if (!key) return NEED_KEY;
   try {
-    return await doApply(key, await userTimeZone());
+    return await doApply(key, await userTimeZone(), 'user', { replaceOverride: payload?.replaceManagerTier === true || payload?.replaceManagerTier === 'true' });
   } catch (e) {
     return fail(e);
   }
@@ -225,6 +248,32 @@ export async function actionQueue(payload: any) {
   try {
     const q = await queue(projectKey, await userTimeZone());
     return { ...q, items: q.items.slice(0, 15).map(({ key, summary, tier, reason, trade, respondByText, safetyLine }) => ({ key, summary, tier: TIER_LABEL[tier], safetyRule: safetyLine, reason, send: trade, respondBy: respondByText })) };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/** Checks a reply the agent rewrote: the safety sentence must be there word for word, plus the reference. */
+export function checkReplyText(reply: string, t: Triage, key: string): { ok: boolean; missing: string[] } {
+  const norm = (x: string) => x.replace(/\s+/g, ' ').trim();
+  const text = norm(reply);
+  const missing: string[] = [];
+  if (t.safety && !text.includes(norm(t.safety))) missing.push(t.safety);
+  if (!text.includes(key)) missing.push(`Reference: ${key}`);
+  if (t.tier === 'emergency' && !/\b911\b/.test(text)) missing.push('If anyone is in danger, call 911 first.');
+  return { ok: missing.length === 0, missing };
+}
+
+export async function actionCheckReply(payload: any) {
+  const key = keyFrom(payload);
+  if (!key) return NEED_KEY;
+  const reply = String(payload?.reply ?? '');
+  if (!reply.trim()) return { error: 'Give me the reply text to check.' };
+  try {
+    const req = await getRequest(key);
+    const t = triageRequest(req);
+    const r = checkReplyText(reply, t, key);
+    return { key, tier: TIER_LABEL[t.tier], ...r, ...(r.ok ? {} : { fix: 'Put each missing line back exactly as written before showing the reply.' }) };
   } catch (e) {
     return fail(e);
   }

@@ -146,3 +146,13 @@ test('drafts keep the safety line word for word and name the trade', () => {
   const routine = tenantReply({ ...req, summary: 'Faucet drips', description: 'kitchen' }, t('Faucet drips'));
   assert.ok(!routine.includes('Right now'));
 });
+
+test('heating failures say why the weather did or did not make them an emergency', () => {
+  assert.match(t('No heat in the bedroom', WINTER).reason, /it is January/);
+  assert.match(t('No heat in the bedroom', SUMMER).reason, /no cold mentioned and it is July/);
+  assert.match(t('Heater not working, about 50F', SUMMER).reason, /says it is 50F/);
+  assert.match(t('No heat and it is snowing', SUMMER).reason, /says "snowing"/);
+  const r = t('No heat in the bedroom', WINTER);
+  const reply = tenantReply({ key: 'M-1', summary: 'No heat', description: '', createdAt: WINTER }, r);
+  assert.match(reply, /emergency \(no heat in freezing weather\)/);
+});

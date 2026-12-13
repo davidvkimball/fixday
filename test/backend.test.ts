@@ -275,3 +275,54 @@ test('auto-triage labels new requests only after it is switched on', async () =>
   const third = add('Faucet drips', 'Unit 2C');
   assert.equal((await app.onIssueCreated({ issue: { key: third, fields: { project: { key: 'MAINT' } } } })).skipped, 'auto-triage is off');
 });
+
+test('a tier a person set by hand is shown and kept, unless they ask to replace it', async () => {
+  const key = add('Kitchen faucet dripping', 'Unit 2C');
+  issues.get(key)!.labels.push('fixday-urgent');
+  const v = await call('panel', onIssue(key));
+  assert.equal(v.override, 'urgent');
+  assert.equal(v.applied, false);
+  const q = await call('queue', onProject);
+  assert.equal(q.items[0].override, 'urgent');
+  assert.equal(q.items[0].applied, true);
+  assert.deepEqual((await call('applyAll', onProject)).done, []);
+  const kept = await app.actionApplyTriage({ issueKey: key });
+  assert.equal(kept.override, 'urgent');
+  assert.deepEqual(issues.get(key)!.labels, ['fixday-urgent']);
+  const replaced = await app.actionApplyTriage({ issueKey: key, replaceManagerTier: true });
+  assert.equal(replaced.label, 'fixday-routine');
+  assert.deepEqual(issues.get(key)!.labels, ['fixday-routine']);
+});
+
+test('applying twice adds no second note', async () => {
+  const key = add('No hot water', 'Apartment 4');
+  await call('apply', onIssue(key));
+  const again = await call('apply', onIssue(key));
+  assert.equal(again.unchanged, true);
+  assert.equal(issues.get(key)!.comments.length, 1);
+});
+
+test('check-reply catches a rewrite that dropped the safety line', async () => {
+  const key = add('Smell of gas in the kitchen', 'Unit 3B');
+  const { draft, safetyLineMustStay } = await app.actionDraftReply({ issueKey: key });
+  assert.deepEqual((await app.actionCheckReply({ issueKey: key, reply: draft })).ok, true);
+  const warm = `Hi Maria, so sorry about this! Please get out and stay safe. We will be there soon. ${key}`;
+  const bad = await app.actionCheckReply({ issueKey: key, reply: warm });
+  assert.equal(bad.ok, false);
+  assert.ok(bad.missing.includes(safetyLineMustStay));
+  assert.ok(bad.missing.some((m: string) => /911/.test(m)));
+  const wrapped = draft.replace(/ /g, '\n');
+  assert.equal((await app.actionCheckReply({ issueKey: key, reply: wrapped })).ok, true);
+  assert.match((await app.actionCheckReply({ issueKey: key, reply: ' ' })).error, /reply text/);
+});
+
+test('auto-triage uses the time zone of the person who switched it on', async () => {
+  await call('setAuto', { timezone: 'America/New_York', extension: { project: { key: 'MAINT' } } }, { on: true });
+  const key = add('Smell of gas', 'Unit 3B');
+  await app.onIssueCreated({ issue: { key, fields: { project: { key: 'MAINT' } } } });
+  const note = adfToText(issues.get(key)!.comments[0].body);
+  assert.match(note, /Respond by: /);
+  const created = Date.parse(issues.get(key)!.created) + 4 * HOUR;
+  const eastern = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }).format(new Date(created));
+  assert.ok(note.includes(eastern), `${note} should include ${eastern}`);
+});

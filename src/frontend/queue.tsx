@@ -3,7 +3,7 @@ import ForgeReconciler, { Box, Button, Heading, Inline, Link, Lozenge, SectionMe
 import { invoke } from '@forge/bridge';
 import type { Tier } from '../core/triage';
 
-interface Item { key: string; summary: string; url: string; tier: Tier; reason: string; safetyLine: boolean; trade: string; respondBy: string; respondByText: string; applied: boolean; unit: string }
+interface Item { key: string; summary: string; url: string; tier: Tier; reason: string; safetyLine: boolean; trade: string; respondBy: string; respondByText: string; applied: boolean; override?: Tier; unit: string }
 interface QueueData { projectKey?: string; auto?: boolean; counts?: Record<Tier, number>; items?: Item[]; error?: string }
 
 const LOOK: Record<Tier, { label: string; appearance: 'removed' | 'moved' | 'default' }> = {
@@ -119,7 +119,7 @@ function App() {
                   <Lozenge appearance={LOOK[i.tier].appearance} isBold={i.tier === 'emergency'}>{LOOK[i.tier].label}</Lozenge>
                   {i.url ? <Link href={i.url}>{i.key}</Link> : <Strong>{i.key}</Strong>}
                   <Text>{i.summary}</Text>
-                  {i.applied && <Lozenge appearance="success">Applied</Lozenge>}
+                  {i.override ? <Lozenge appearance="moved">{`Set to ${LOOK[i.override].label} by hand`}</Lozenge> : i.applied && <Lozenge appearance="success">Applied</Lozenge>}
                 </Inline>
                 <Text color="color.text.subtle">{`${i.reason}${i.safetyLine ? ' (safety rule)' : ''} · ${i.trade}${i.unit ? ` · Unit ${i.unit}` : ''} · respond by ${i.respondByText} (${dueIn(i.respondBy)})`}</Text>
               </Stack>
