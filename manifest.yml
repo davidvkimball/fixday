@@ -49,71 +49,71 @@ modules:
           title: Request key
           type: string
           required: false
-          description: The request's key, like MAINT-12. Leave empty to use the
-            request the user is looking at.
+          description: The request's key, like MAINT-12. Leave empty to use the request
+            the user is looking at.
     - key: draft-tenant-reply
       name: Draft tenant reply
       function: fn-reply
       actionVerb: GET
-      description: Drafts the reply to the tenant for one request, with the
-        safety instructions word for word for emergencies. Sends nothing.
+      description: Drafts the reply to the tenant for one request, with the safety
+        instructions word for word for emergencies. Sends nothing.
       inputs:
         issueKey:
           title: Request key
           type: string
           required: false
-          description: The request's key, like MAINT-12. Leave empty to use the
-            request the user is looking at.
+          description: The request's key, like MAINT-12. Leave empty to use the request
+            the user is looking at.
     - key: draft-work-order
       name: Draft work order
       function: fn-work-order
       actionVerb: GET
-      description: Drafts the vendor work order for one request (priority,
-        trade, respond-by time, location, the tenant's report and access
-        notes). Sends nothing.
+      description: Drafts the vendor work order for one request (priority, trade,
+        respond-by time, location, the tenant's report and access notes). Sends
+        nothing.
       inputs:
         issueKey:
           title: Request key
           type: string
           required: false
-          description: The request's key, like MAINT-12. Leave empty to use the
-            request the user is looking at.
+          description: The request's key, like MAINT-12. Leave empty to use the request
+            the user is looking at.
     - key: apply-triage
       name: Apply triage
       function: fn-apply
       actionVerb: UPDATE
-      description: Labels the request with its tier (fixday-emergency,
-        fixday-urgent or fixday-routine), sets its due date to the respond-by
-        date, and adds an internal note with the triage. Run triage-request
-        first and confirm with the user.
+      description: Labels the request with its tier (fixday-emergency, fixday-urgent
+        or fixday-routine), sets its due date to the respond-by date, and adds
+        an internal note with the triage. Run triage-request first and confirm
+        with the user.
       inputs:
         issueKey:
           title: Request key
           type: string
           required: false
-          description: The request's key, like MAINT-12. Leave empty to use the
-            request the user is looking at.
+          description: The request's key, like MAINT-12. Leave empty to use the request
+            the user is looking at.
         replaceManagerTier:
           title: Replace a manager's tier
           type: boolean
           required: false
-          description: Only true when a person already set a different tier label
-            and the user explicitly asked to replace it with Fixday's tier.
+          description: Only true when a person already set a different tier label and the
+            user explicitly asked to replace it with Fixday's tier.
     - key: check-reply
       name: Check tenant reply
       function: fn-check-reply
       actionVerb: GET
-      description: Checks a tenant reply you rewrote. Returns ok, or the lines
-        that must go back in word for word (the safety instruction, the respond-by time, the 911
-        line and the reference). Run it on every rewritten reply before showing
-        it.
+      description: Checks a tenant reply you rewrote. Returns ok, or the lines that
+        must go back in word for word (the safety instruction, the respond-by
+        time, the 911 line and the reference). Run it on every rewritten reply
+        before showing it.
       inputs:
         issueKey:
           title: Request key
           type: string
           required: false
-          description: The request's key, like MAINT-12. Leave empty to use the
-            request the user is looking at.
+          description: The request's key, like MAINT-12. Leave empty to use the request
+            the user is looking at.
         reply:
           title: Reply text
           type: string
@@ -123,8 +123,8 @@ modules:
       name: Triage queue
       function: fn-queue
       actionVerb: GET
-      description: Lists the open requests in a project, emergencies first and
-        then by respond-by time, with each one's tier, reason and trade.
+      description: Lists the open requests in a project, emergencies first and then by
+        respond-by time, with each one's tier, reason and trade.
       inputs:
         projectKey:
           title: Project key
@@ -171,4 +171,4 @@ permissions:
 app:
   runtime:
     name: nodejs24.x
-  id: ari:cloud:ecosystem::app/00000000-0000-0000-0000-000000000000
+  id: ari:cloud:ecosystem::app/42a25ff1-d9d6-473a-b3a9-2307e3b7652c
