@@ -1,0 +1,138 @@
+modules:
+  jira:issuePanel:
+    - key: fixday-panel
+      resource: panel
+      resolver:
+        function: resolver
+      render: native
+      title: Fixday triage
+      icon: resource:icons;fixday.svg
+  jira:projectPage:
+    - key: fixday-queue
+      resource: queue
+      resolver:
+        function: resolver
+      render: native
+      title: Fixday
+      icon: resource:icons;fixday.svg
+  rovo:agent:
+    - key: fixday-agent
+      name: Fixday
+      description: Triages tenant maintenance requests for property managers
+        (emergency, urgent or routine, with a fixed safety line), names the
+        trade to send and the respond-by time, and drafts the tenant reply and
+        the vendor work order.
+      prompt: resource:agent-prompt;prompt.txt
+      conversationStarters:
+        - Triage this request
+        - Draft the reply to the tenant
+        - Write the work order for the vendor
+        - What needs attention first in my queue?
+      actions:
+        - triage-request
+        - draft-tenant-reply
+        - draft-work-order
+        - apply-triage
+        - triage-queue
+  action:
+    - key: triage-request
+      name: Triage request
+      function: fn-triage
+      actionVerb: GET
+      description: Sorts one maintenance request into emergency, urgent or routine
+        with Fixday's fixed rules, and returns the reason, whether a safety rule
+        set it, the trade to send, the respond-by time and what to tell the
+        tenant right now.
+      inputs:
+        issueKey:
+          title: Request key
+          type: string
+          required: false
+          description: The request's key, like MAINT-12. Leave empty to use the
+            request the user is looking at.
+    - key: draft-tenant-reply
+      name: Draft tenant reply
+      function: fn-reply
+      actionVerb: GET
+      description: Drafts the reply to the tenant for one request, with the
+        safety instructions word for word for emergencies. Sends nothing.
+      inputs:
+        issueKey:
+          title: Request key
+          type: string
+          required: false
+          description: The request's key, like MAINT-12. Leave empty to use the
+            request the user is looking at.
+    - key: draft-work-order
+      name: Draft work order
+      function: fn-work-order
+      actionVerb: GET
+      description: Drafts the vendor work order for one request (priority,
+        trade, respond-by time, location, the tenant's report and access
+        notes). Sends nothing.
+      inputs:
+        issueKey:
+          title: Request key
+          type: string
+          required: false
+          description: The request's key, like MAINT-12. Leave empty to use the
+            request the user is looking at.
+    - key: apply-triage
+      name: Apply triage
+      function: fn-apply
+      actionVerb: UPDATE
+      description: Labels the request with its tier (fixday-emergency,
+        fixday-urgent or fixday-routine), sets its due date to the respond-by
+        date, and adds an internal note with the triage. Run triage-request
+        first and confirm with the user.
+      inputs:
+        issueKey:
+          title: Request key
+          type: string
+          required: false
+          description: The request's key, like MAINT-12. Leave empty to use the
+            request the user is looking at.
+    - key: triage-queue
+      name: Triage queue
+      function: fn-queue
+      actionVerb: GET
+      description: Lists the open requests in a project, emergencies first and
+        then by respond-by time, with each one's tier, reason and trade.
+      inputs:
+        projectKey:
+          title: Project key
+          type: string
+          required: true
+          description: The Jira Service Management project key, like MAINT.
+  function:
+    - key: resolver
+      handler: index.handler
+    - key: fn-triage
+      handler: index.actionTriage
+    - key: fn-reply
+      handler: index.actionDraftReply
+    - key: fn-work-order
+      handler: index.actionDraftWorkOrder
+    - key: fn-apply
+      handler: index.actionApplyTriage
+    - key: fn-queue
+      handler: index.actionQueue
+resources:
+  - key: panel
+    path: src/frontend/panel.tsx
+  - key: queue
+    path: src/frontend/queue.tsx
+  - key: icons
+    path: static/icons
+  - key: agent-prompt
+    path: src/agent
+permissions:
+  scopes:
+    - read:jira-work
+    - write:jira-work
+    - read:jira-user
+    - storage:app
+app:
+  runtime:
+    name: nodejs24.x
+  id: ari:cloud:ecosystem::app/00000000-0000-0000-0000-000000000000
