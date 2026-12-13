@@ -19,7 +19,7 @@ Built for Codegeist 2026, Apps for Specialized Industries.
 
 ## Why
 
-A property manager with a few hundred units gets the gas leak and the squeaky cabinet in the same inbox, written the same way. Missing the one that matters is a safety problem and a legal one; overreacting to the rest burns the vendor budget. Fixday reads each request the moment it is opened and puts the dangerous ones on top, with the words to tell the tenant while help is on the way.
+A property manager with a few hundred units gets the gas leak and the squeaky cabinet in the same inbox, written the same way. Missing the one that matters is a safety problem and a legal one; overreacting to the rest burns the vendor budget. Fixday reads every open request and puts the dangerous ones on top, with the words to tell the tenant while help is on the way.
 
 ## The safety line
 

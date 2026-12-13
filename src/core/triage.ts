@@ -43,16 +43,16 @@ const r = (s: string) => new RegExp(s, 'i');
 
 // Order matters: the first matching rule names the reason and the trade.
 export const SAFETY: Rule[] = [
-  { id: 'gas', label: 'Gas smell or leak', tier: 'emergency', trade: 'gas', all: [r('\\b(gas|propane)\\b.*\\b(smell|smells|leak|leaking|odou?r|hiss)|\\b(smell|smells|odou?r)\\b.*\\b(gas|propane|rotten eggs?)\\b|rotten eggs?')], safety: 'Leave the unit now without switching anything on or off, and call the gas company or 911 from outside.' },
+  { id: 'gas', label: 'Gas smell or leak', tier: 'emergency', trade: 'gas', all: [r('\\b(gas|propane)\\b.{0,25}\\b(smell\\w*|leak\\w*|odou?r|hiss\\w*)\\b|\\b(smell\\w*|odou?r)\\b.{0,25}\\b(gas|propane)\\b|\\brotten eggs?\\b')], safety: 'Leave the unit now without switching anything on or off, and call the gas company or 911 from outside.' },
   { id: 'co', label: 'Carbon monoxide alarm', tier: 'emergency', trade: 'hvac', all: [r('carbon monoxide|\\bco\\b (alarm|detector)|(alarm|detector).*\\bco\\b')], safety: 'Get everyone and any pets outside into fresh air now and call 911.' },
-  { id: 'fire', label: 'Smoke, fire or burning smell', tier: 'emergency', trade: 'electrician', all: [r('\\bfire\\b(?!\\s*(alarm|detector|extinguisher|pit|escape))|\\b(flames?|smoking|burning smell|smells? (like )?burning|scorch\\w*)\\b|\\bsmoke\\b(?!\\s*(alarm|detector)s?\\b)|\\b(smoke|fire) (alarm|detector)s? (is |are |keeps |kept |has been )?(going off|sounding|went off|blaring)')], safety: 'If there is fire or smoke, leave and call 911. Do not use the outlet or appliance.' },
-  { id: 'water-electric', label: 'Water near electrics', tier: 'emergency', trade: 'electrician', all: [r('\\b(water|leak|leaking|drip|dripping|wet|flood)'), r('\\b(outlet|socket|light fixture|ceiling light|light|panel|breaker|electrical|wiring|switch)')], safety: 'Stay away from the wet area. If you can reach the breaker panel safely, switch off that circuit. Do not touch switches or outlets near the water.' },
-  { id: 'sparks', label: 'Sparking or exposed wiring', tier: 'emergency', trade: 'electrician', all: [r('\\b(spark|sparks|sparking|arcing|exposed wir|live wire|shock|shocked|buzzing outlet)')], safety: 'Do not touch it. Switch off that circuit at the breaker panel if you can do so safely.' },
-  { id: 'flood', label: 'Flooding or burst pipe', tier: 'emergency', trade: 'plumber', all: [r('\\b(flood|flooding|flooded|burst|gushing|pouring|spraying|water everywhere|ceiling (is )?(leaking|dripping|collapsing)|water (coming|pouring) (through|from) the ceiling)')], safety: 'Turn off the water at the shut-off valve (usually under the sink or by the water heater) if you can, and move valuables away from the water.' },
+  { id: 'fire', label: 'Smoke, fire or burning smell', tier: 'emergency', trade: 'electrician', all: [r('\\bfire\\b(?!\\s*(alarm|detector|extinguisher|pit|escape|door|exit|drill))|\\b(flames?|scorch\\w*)\\b|\\bburn\\w*.{0,20}\\bsmell\\w*|\\bsmell\\w*.{0,20}\\bburn\\w*|(?<!(cigarette|cigar|weed|pot|vape|secondhand|second-hand) )\\bsmoke\\b(?!\\s*(alarm|detector)s?\\b)|\\b(outlet|plug|wire|wiring|panel|appliance|dryer|oven|stove|microwave|heater|furnace|switch|cord)\\b.{0,20}\\bsmoking\\b|\\b(smoke|fire) (alarm|detector)s? (is |are |keeps |kept |has been )?(going off|sounding|went off|blaring)')], safety: 'If there is fire or smoke, leave and call 911. Do not use the outlet or appliance.' },
+  { id: 'water-electric', label: 'Water near electrics', tier: 'emergency', trade: 'electrician', all: [r('((?<!hot )\\bwater\\b(?! heater)|\\bleak\\w*|\\bdrip\\w*|\\bwet\\b|\\bflood(ing|ed)?\\b).{0,30}\\b(outlets?|sockets?|light fixture|ceiling light|(?<!pilot )lights?|breaker panel|electrical panel|breakers?|electrical|wiring|light switch)\\b|\\b(outlets?|sockets?|light fixture|ceiling light|(?<!pilot )lights?|electrical panel|breakers?|wiring|light switch)\\b.{0,30}((?<!hot )\\bwater\\b(?! heater)|\\bleak\\w*|\\bdrip\\w*|\\bwet\\b)')], safety: 'Stay away from the wet area. If you can reach the breaker panel safely, switch off that circuit. Do not touch switches or outlets near the water.' },
+  { id: 'sparks', label: 'Sparking or exposed wiring', tier: 'emergency', trade: 'electrician', all: [r('\\b(sparks?|sparking|sparked|arcing|exposed wir\\w*|live wires?|electric shocks?|buzzing outlet)\\b|\\b(got|get|getting|gave me|gives me|giving) (an? )?(electric )?shocks?\\b')], safety: 'Do not touch it. Switch off that circuit at the breaker panel if you can do so safely.' },
+  { id: 'flood', label: 'Flooding or burst pipe', tier: 'emergency', trade: 'plumber', all: [r('\\b(flood(ing|ed)?|burst|gushing|water everywhere)\\b|\\b(pouring|spraying)\\b(?! (for|rain))|\\bceiling (is )?(leaking|dripping|collapsing|caving)\\b|\\bwater (is )?(coming|pouring) (through|from|out of) the ceiling\\b')], safety: 'Turn off the water at the shut-off valve (usually under the sink or by the water heater) if you can, and move valuables away from the water.' },
   { id: 'sewage', label: 'Sewage backup', tier: 'emergency', trade: 'plumber', all: [r('\\b(sewage|sewer|raw waste|toilet water coming up|backing up into (the )?(tub|shower))')], safety: 'Keep away from the water and do not run taps or flush until a plumber has looked.' },
-  { id: 'no-heat-cold', label: 'No heat in freezing weather', tier: 'emergency', trade: 'hvac', needsCold: true, all: [r('\\b(no heat|heat (is )?(not working|out|off)|heater (is )?(not working|broken|dead)|furnace (is )?(not working|out|off|broken|dead)|heating (is )?(not working|broken|out|off)|freezing in here|radiators? (are |is )?cold)')], safety: 'Keep doors closed, layer up, and use only safe, approved heaters. Never use the oven or a grill for heat.' },
+  { id: 'no-heat-cold', label: 'No heat in freezing weather', tier: 'emergency', trade: 'hvac', needsCold: true, all: [r('\\bno heat\\b|\\bfreezing in here\\b|\\b(heat|heater|heating|furnace|boiler)\\b.{0,20}\\b(isn.?t|not|doesn.?t|won.?t|stopped|broken|broke|dead|died|quit|failed)\\b|\\bheat (is |went |has gone |has been )?(out|off)\\b|\\bradiators? (are |is )?(cold|not warm|stone cold)\\b')], safety: 'Keep doors closed, layer up, and use only safe, approved heaters. Never use the oven or a grill for heat.' },
   { id: 'trapped', label: 'Someone trapped', tier: 'emergency', trade: 'elevator', all: [r('\\b(stuck|trapped)\\b.*\\b(elevator|lift)|\\b(elevator|lift)\\b.*\\b(stuck|trapped)')], safety: 'If someone is trapped, call 911 first, then the building.' },
-  { id: 'no-lock', label: 'Unit cannot be locked', tier: 'emergency', trade: 'locksmith', all: [r('\\b(front|entry|main|apartment|unit) door\\b.*\\b(won.?t|will not|can.?t|cannot) (lock|close)|\\b(lock|deadbolt)\\b.*\\b(broken|broke|snapped)|break.?in|broken into|kicked in')], safety: 'If you feel unsafe, stay with someone you trust tonight and call 911 if there is a break-in.' },
+  { id: 'no-lock', label: 'Unit cannot be locked', tier: 'emergency', trade: 'locksmith', all: [r('(?<!(fire|closet|cabinet|shower|garage|screen|oven|patio|sliding|storm) )\\bdoors?\\b.{0,20}\\b(won.?t|will not|can.?t|cannot|doesn.?t|does not|wont) (lock|latch)\\b|\\b(deadbolt|door lock|front lock)\\b.{0,20}\\b(broken|broke|snapped|jammed)\\b|\\bbreak[- ]?in\\b|\\bbroken into\\b|\\bbroke in\\b|\\bkicked in\\b')], safety: 'If you feel unsafe, stay with someone you trust tonight and call 911 if there is a break-in.' },
 ];
 
 export const URGENT: Rule[] = [
@@ -66,6 +66,8 @@ export const URGENT: Rule[] = [
   { id: 'power', label: 'Power out in part of the unit', tier: 'urgent', trade: 'electrician', all: [r('\\b(no power|power (is )?out|outlets? (are |is )?(dead|not working)|breaker keeps)')] },
   { id: 'roof', label: 'Roof leak', tier: 'urgent', trade: 'roofer', all: [r('\\broof\\b.*\\b(leak|leaking|hole|missing shingles)')] },
   { id: 'window', label: 'Broken window or exterior door', tier: 'urgent', trade: 'handyman', all: [r('\\b(window|glass|sliding door|patio door)\\b.*\\b(broken|smashed|cracked|shattered|won.?t (close|lock))')] },
+  { id: 'elevator', label: 'Elevator out of service', tier: 'urgent', trade: 'elevator', all: [r('\\b(elevator|lift)\\b.{0,20}\\b(out of (service|order)|not working|broken|down|stopped)\\b')] },
+  { id: 'standing-water', label: 'Standing water', tier: 'urgent', trade: 'plumber', all: [r('\\bstanding water\\b|\\bwater (on|all over) the floor\\b')] },
   { id: 'pests-urgent', label: 'Rodents or bed bugs', tier: 'urgent', trade: 'pest', all: [r('\\b(rats?|mice|mouse|rodents?|bed ?bugs)\\b')] },
 ];
 
@@ -111,8 +113,13 @@ export function isFreezing(text: string, createdAt: Date, override?: boolean): b
   if (typeof override === 'boolean') return override;
   if (/\b(freezing|below zero|snow|snowing|icy|ice storm|frost|cold snap)\b/i.test(text)) return true;
   // A temperature this low, inside or out, counts as freezing weather for a heating failure.
-  const deg = /(-?\d+)\s*°?\s*f\b/i.exec(text);
-  if (deg && Number(deg[1]) <= 55) return true;
+  // "50F", "50°F", "40 degrees", "5°C". A unit number like "Unit 2F" does not count.
+  const deg = /(?<!\b(?:unit|apt|apartment|suite|room|no|number)\.?\s?|#\s?|\d)(-?\d{1,3})\s*(°\s*([fc])?|degrees?\s*([fc]\b|fahrenheit|celsius)?|([fc])\b)/i.exec(text);
+  if (deg) {
+    const n = Number(deg[1]);
+    const unit = (deg[3] ?? deg[4] ?? deg[5] ?? 'f').toLowerCase();
+    if (unit.startsWith('c') ? n <= 13 : n <= 55) return true;
+  }
   const m = createdAt.getUTCMonth();
   return m >= 10 || m <= 2;
 }

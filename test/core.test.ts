@@ -65,6 +65,43 @@ test('common words do not set off a safety rule', () => {
   assert.equal(t('Fire alarm going off in the hall').tier, 'emergency');
 });
 
+test('everyday ways tenants describe an emergency', () => {
+  const winter: [string, string][] = [
+    ["The heat isn't working and the kids are cold", 'no-heat-cold'],
+    ["Heater doesn't work, it's 40 degrees inside", 'no-heat-cold'],
+    ['Furnace stopped working last night', 'no-heat-cold'],
+    ['Heating stopped', 'no-heat-cold'],
+    ['Boiler is broken, radiators not warm', 'no-heat-cold'],
+    ['Burning plastic smell from the outlet', 'fire'],
+    ["My door won't lock", 'no-lock'],
+    ['Someone broke in last night', 'no-lock'],
+    ['The outlet sparked and I got a shock', 'sparks'],
+  ];
+  for (const [text, id] of winter) assert.equal(t(text, WINTER).ruleId, id, text);
+  assert.equal(t('No heat, it is 5°C in the flat', SUMMER).tier, 'emergency');
+  assert.equal(t('Heater not working, about 50F', SUMMER).tier, 'emergency');
+});
+
+test('loose words do not make an emergency', () => {
+  const cases = [
+    'Water heater pilot light is out',
+    'No hot water. Also the hallway light bulb is out',
+    'Please schedule spraying for roaches',
+    'Floodlight over the parking lot is out',
+    'Kitchen is sparkling clean, just need the oven fixed',
+    'Dryer keeps breaking down',
+    'Mailbox lock is broken',
+    'Neighbor keeps smoking in the hallway',
+    'Smells like cigarette smoke from next door',
+    'Fire door on floor 2 does not close',
+    'The gas stove works fine but the bathroom sink is leaking',
+  ];
+  for (const text of cases) assert.notEqual(t(text).tier, 'emergency', text);
+  assert.equal(t('Unit 2F: heater not working', SUMMER).tier, 'urgent');
+  assert.equal(t('Elevator out of service').tier, 'urgent');
+  assert.equal(t('Standing water in the basement').tier, 'urgent');
+});
+
 test('respond-by follows the tier from when the request came in', () => {
   const r = t('No hot water');
   assert.equal(r.respondBy, new Date(Date.parse(SUMMER) + 24 * 3_600_000).toISOString());

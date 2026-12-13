@@ -3,7 +3,7 @@ import { kvs } from '@forge/kvs';
 import { triage, byPriority, TIER_LABEL, type Triage } from './core/triage';
 import { tenantReply, workOrder, when } from './core/drafts';
 import { SAMPLE_LABEL, SAMPLE_REQUESTS } from './core/sample';
-import { applyTriage, createRequests, getRequest, openRequests, type Request } from './atlassian';
+import { applyTriage, createRequests, getRequest, openRequests, type Caller, type Request, userTimeZone } from './atlassian';
 
 const fail = (e: unknown) => ({ error: e instanceof Error ? e.message : 'Something went wrong. Try again.' });
 const ISSUE_KEY = /^[A-Z][A-Z0-9_]{0,19}-\d+$/;
@@ -44,18 +44,22 @@ function view(req: Request, t: Triage, timeZone?: string) {
   };
 }
 
-async function doApply(key: string, timeZone?: string) {
-  const req = await getRequest(key);
+async function doApply(key: string, timeZone?: string, as: Caller = 'user') {
+  const req = await getRequest(key, as);
   const t = triageRequest(req);
-  const { dueSet } = await applyTriage(key, `fixday-${t.tier}`, dueDate(t.respondBy, timeZone), triageNote(t, timeZone));
+  const { dueSet } = await applyTriage(key, `fixday-${t.tier}`, dueDate(t.respondBy, timeZone), triageNote(t, timeZone), as);
   await kvs.set(`applied:${key}`, { tier: t.tier, at: new Date().toISOString() });
   return { applied: true, key, tier: t.tier, label: `fixday-${t.tier}`, dueDate: dueDate(t.respondBy, timeZone), dueSet };
 }
 
+const autoKey = (projectKey: string) => `auto:${projectKey}`;
+
 async function queue(projectKey: string, timeZone?: string) {
+  const auto = (await kvs.get(autoKey(projectKey))) === true;
   const list = (await openRequests(projectKey)).map((req) => ({ req, triage: triageRequest(req) })).sort(byPriority);
   return {
     projectKey,
+    auto,
     counts: { emergency: list.filter((x) => x.triage.tier === 'emergency').length, urgent: list.filter((x) => x.triage.tier === 'urgent').length, routine: list.filter((x) => x.triage.tier === 'routine').length },
     items: list.map(({ req, triage: t }) => ({ key: req.key, summary: req.summary, url: req.url ?? '', tier: t.tier, reason: t.reason, safetyLine: t.safetyLine, trade: t.tradeName, respondBy: t.respondBy, respondByText: when(t.respondBy, timeZone), applied: req.labels.includes(`fixday-${t.tier}`), unit: t.unit ?? '' })),
   };
@@ -120,13 +124,11 @@ resolver.define('applyAll', async ({ context }) => {
     const todo = q.items.filter((i) => !i.applied).slice(0, 20);
     const done: string[] = [];
     const failed: string[] = [];
-    for (const item of todo) {
-      try {
-        await doApply(item.key, ctx(context).timezone);
-        done.push(item.key);
-      } catch {
-        failed.push(item.key);
-      }
+    // Four at a time keeps 20 requests well inside Forge's 25 second limit.
+    for (let i = 0; i < todo.length; i += 4) {
+      const batch = todo.slice(i, i + 4);
+      const results = await Promise.allSettled(batch.map((item) => doApply(item.key, ctx(context).timezone)));
+      results.forEach((r, j) => (r.status === 'fulfilled' ? done : failed).push(batch[j].key));
     }
     return { done, failed };
   } catch (e) {
@@ -134,7 +136,31 @@ resolver.define('applyAll', async ({ context }) => {
   }
 });
 
+resolver.define('setAuto', async ({ context, payload }) => {
+  const key = ctx(context).extension?.project?.key;
+  if (!key) return { error: 'Open Fixday from a project.' };
+  const on = (payload as { on?: unknown })?.on === true;
+  await kvs.set(autoKey(key), on);
+  return { auto: on };
+});
+
 export const handler = resolver.getDefinitions();
+
+// ---- Auto-triage: new requests in projects that switched it on ----
+
+/** Jira's issue created event. Runs as the app, so it needs no one signed in. */
+export async function onIssueCreated(event: any) {
+  const key = String(event?.issue?.key ?? '');
+  const projectKey = String(event?.issue?.fields?.project?.key ?? key.split('-')[0] ?? '');
+  if (!ISSUE_KEY.test(key) || !PROJECT_KEY.test(projectKey)) return { skipped: 'no issue' };
+  if ((await kvs.get(autoKey(projectKey))) !== true) return { skipped: 'auto-triage is off' };
+  try {
+    return await doApply(key, undefined, 'app');
+  } catch (e) {
+    console.error(`Fixday auto-triage failed for ${key}`, e);
+    return fail(e);
+  }
+}
 
 // ---- Rovo actions ----
 
@@ -151,9 +177,9 @@ export async function actionTriage(payload: any) {
   const key = keyFrom(payload);
   if (!key) return NEED_KEY;
   try {
-    const req = await getRequest(key);
+    const [req, tz] = await Promise.all([getRequest(key), userTimeZone()]);
     const t = triageRequest(req);
-    return { key, summary: req.summary, tier: TIER_LABEL[t.tier], safetyRule: t.safetyLine, reason: t.reason, alsoMentioned: t.alsoMatched, send: t.tradeName, respondBy: when(t.respondBy), ...(t.safety ? { tellTenantNow: t.safety } : {}), ...(t.unit ? { unit: t.unit } : {}), url: req.url ?? '' };
+    return { key, summary: req.summary, tier: TIER_LABEL[t.tier], safetyRule: t.safetyLine, reason: t.reason, alsoMentioned: t.alsoMatched, send: t.tradeName, respondBy: `${when(t.respondBy, tz)}${tz ? ` (${tz})` : ' (Pacific time)'}`, ...(t.safety ? { tellTenantNow: t.safety } : {}), ...(t.unit ? { unit: t.unit } : {}), url: req.url ?? '' };
   } catch (e) {
     return fail(e);
   }
@@ -163,9 +189,9 @@ export async function actionDraftReply(payload: any) {
   const key = keyFrom(payload);
   if (!key) return NEED_KEY;
   try {
-    const req = await getRequest(key);
+    const [req, tz] = await Promise.all([getRequest(key), userTimeZone()]);
     const t = triageRequest(req);
-    return { key, tier: TIER_LABEL[t.tier], draft: tenantReply(req, t), ...(t.safety ? { safetyLineMustStay: t.safety } : {}) };
+    return { key, tier: TIER_LABEL[t.tier], draft: tenantReply(req, t, tz), ...(t.safety ? { safetyLineMustStay: t.safety } : {}) };
   } catch (e) {
     return fail(e);
   }
@@ -175,9 +201,9 @@ export async function actionDraftWorkOrder(payload: any) {
   const key = keyFrom(payload);
   if (!key) return NEED_KEY;
   try {
-    const req = await getRequest(key);
+    const [req, tz] = await Promise.all([getRequest(key), userTimeZone()]);
     const t = triageRequest(req);
-    return { key, tier: TIER_LABEL[t.tier], trade: t.tradeName, draft: workOrder(req, t) };
+    return { key, tier: TIER_LABEL[t.tier], trade: t.tradeName, draft: workOrder(req, t, tz) };
   } catch (e) {
     return fail(e);
   }
@@ -187,17 +213,17 @@ export async function actionApplyTriage(payload: any) {
   const key = keyFrom(payload);
   if (!key) return NEED_KEY;
   try {
-    return await doApply(key);
+    return await doApply(key, await userTimeZone());
   } catch (e) {
     return fail(e);
   }
 }
 
 export async function actionQueue(payload: any) {
-  const projectKey = String(payload?.projectKey ?? '').trim().toUpperCase();
+  const projectKey = String(payload?.projectKey || payload?.context?.jira?.projectKey || '').trim().toUpperCase();
   if (!PROJECT_KEY.test(projectKey)) return { error: 'Give me the project key, like MAINT.' };
   try {
-    const q = await queue(projectKey);
+    const q = await queue(projectKey, await userTimeZone());
     return { ...q, items: q.items.slice(0, 15).map(({ key, summary, tier, reason, trade, respondByText, safetyLine }) => ({ key, summary, tier: TIER_LABEL[tier], safetyRule: safetyLine, reason, send: trade, respondBy: respondByText })) };
   } catch (e) {
     return fail(e);

@@ -104,6 +104,11 @@ modules:
           type: string
           required: true
           description: The Jira Service Management project key, like MAINT.
+  trigger:
+    - key: fixday-auto-triage
+      function: fn-created
+      events:
+        - avi:jira:created:issue
   function:
     - key: resolver
       handler: index.handler
@@ -117,6 +122,8 @@ modules:
       handler: index.actionApplyTriage
     - key: fn-queue
       handler: index.actionQueue
+    - key: fn-created
+      handler: index.onIssueCreated
 resources:
   - key: panel
     path: src/frontend/panel.tsx

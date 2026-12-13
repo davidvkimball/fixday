@@ -15,6 +15,8 @@ interface Issue { key: string; summary: string; description: string; created: st
 let issues: Map<string, Issue>;
 let hideDueDate: boolean;
 let readOnly: boolean;
+let labelsLocked: boolean;
+let userZone: string | undefined;
 let nextNum: number;
 let lastJql: string;
 
@@ -31,6 +33,7 @@ g.__fake = {
   confluence: () => ({ status: 404, body: {} }),
   jira: (path: string, init?: { method?: string; body?: string }) => {
     const method = init?.method ?? 'GET';
+    if (path === '/rest/api/3/myself') return userZone ? { status: 200, body: { timeZone: userZone } } : { status: 401, body: {} };
     if (path === '/rest/api/3/serverInfo') return { status: 200, body: { baseUrl: 'https://acme.atlassian.net' } };
     if (path === '/rest/api/3/search/jql' && method === 'POST') {
       lastJql = JSON.parse(init!.body!).jql;
@@ -63,6 +66,7 @@ g.__fake = {
       if (method === 'PUT') {
         if (readOnly) return { status: 403, body: {} };
         const b = JSON.parse(init!.body!);
+        if (labelsLocked) return { status: 400, body: { errors: { labels: 'Field labels cannot be set.' } } };
         if (b.fields?.duedate && hideDueDate) return { status: 400, body: { errors: { duedate: 'Field cannot be set.' } } };
         for (const op of b.update?.labels ?? []) {
           if (op.add && !i.labels.includes(op.add)) i.labels.push(op.add);
@@ -105,7 +109,10 @@ beforeEach(() => {
   issues = new Map();
   hideDueDate = false;
   readOnly = false;
+  labelsLocked = false;
+  userZone = undefined;
   nextNum = 1;
+  (g.__kvs as Map<string, unknown> | undefined)?.clear();
   lastJql = '';
 });
 
@@ -230,4 +237,41 @@ test('Rovo actions: triage, drafts, apply and queue', async () => {
   assert.equal(q.items[0].key, key);
   assert.match((await app.actionTriage({ issueKey: 'not a key' })).error, /give me its key/);
   assert.match((await app.actionQueue({ projectKey: 'bad key!' })).error, /project key/);
+});
+
+test('apply explains when the request type will not take labels', async () => {
+  labelsLocked = true;
+  const key = add('Faucet drips', 'Unit 2C');
+  assert.match((await call('apply', onIssue(key))).error, /Add the Labels field/);
+});
+
+test('Rovo dates use the signed-in user\'s time zone', async () => {
+  const key = add('No hot water', 'Apartment 4', 0);
+  const pacific = await app.actionTriage({ issueKey: key });
+  assert.match(pacific.respondBy, /Pacific time/);
+  userZone = 'America/New_York';
+  const eastern = await app.actionTriage({ issueKey: key });
+  assert.match(eastern.respondBy, /America\/New_York/);
+  assert.notEqual(eastern.respondBy.split(' (')[0], pacific.respondBy.split(' (')[0]);
+  const q = await app.actionQueue({ context: { jira: { projectKey: 'MAINT' } } });
+  assert.equal(q.items[0].key, key);
+});
+
+test('auto-triage labels new requests only after it is switched on', async () => {
+  const first = add('Smell of gas in the kitchen', 'Unit 3B');
+  const off = await app.onIssueCreated({ issue: { key: first, fields: { project: { key: 'MAINT' } } } });
+  assert.equal(off.skipped, 'auto-triage is off');
+  assert.deepEqual(issues.get(first)!.labels, []);
+  assert.equal((await call('queue', onProject)).auto, false);
+  assert.deepEqual(await call('setAuto', onProject, { on: true }), { auto: true });
+  assert.equal((await call('queue', onProject)).auto, true);
+  const second = add('No hot water', 'Apartment 4');
+  const on = await app.onIssueCreated({ issue: { key: second, fields: { project: { key: 'MAINT' } } } });
+  assert.equal(on.label, 'fixday-urgent');
+  assert.deepEqual(issues.get(second)!.labels, ['fixday-urgent']);
+  assert.equal(issues.get(second)!.comments.length, 1);
+  assert.equal((await app.onIssueCreated({})).skipped, 'no issue');
+  await call('setAuto', onProject, { on: false });
+  const third = add('Faucet drips', 'Unit 2C');
+  assert.equal((await app.onIssueCreated({ issue: { key: third, fields: { project: { key: 'MAINT' } } } })).skipped, 'auto-triage is off');
 });

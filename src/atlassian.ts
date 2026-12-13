@@ -25,6 +25,10 @@ export interface Request extends RequestInfo {
 
 const FIELDS = 'summary,description,created,reporter,labels,project,status';
 
+/** Who makes the call: the signed-in user (screens and agent), or the app itself (the auto-triage trigger). */
+export type Caller = 'user' | 'app';
+const jira = (as: Caller) => (as === 'app' ? api.asApp() : api.asUser());
+
 function toRequest(j: IssueJson, site: string): Request {
   return {
     key: j.key,
@@ -52,8 +56,8 @@ export async function siteUrl(): Promise<string> {
   return siteCache;
 }
 
-export async function getRequest(key: string): Promise<Request> {
-  const res = await api.asUser().requestJira(route`/rest/api/3/issue/${key}?fields=${FIELDS}`, { headers: { Accept: 'application/json' } });
+export async function getRequest(key: string, as: Caller = 'user'): Promise<Request> {
+  const res = await jira(as).requestJira(route`/rest/api/3/issue/${key}?fields=${FIELDS}`, { headers: { Accept: 'application/json' } });
   if (res.status === 404 || res.status === 403) throw new Error(`Request ${key} was not found, or you cannot see it.`);
   if (!res.ok) throw new Error(`Jira did not return ${key} (${res.status}).`);
   return toRequest((await res.json()) as IssueJson, await siteUrl());
@@ -74,15 +78,36 @@ export async function openRequests(projectKey: string): Promise<Request[]> {
 
 // ---- Writing ----
 
+/** The field names Jira complained about in a 400 response. */
+async function fieldErrors(res: { json: () => Promise<unknown> }): Promise<string[]> {
+  try {
+    const body = (await res.json()) as { errors?: Record<string, string>; errorMessages?: string[] };
+    return [...Object.keys(body.errors ?? {}), ...(body.errorMessages ?? [])];
+  } catch {
+    return [];
+  }
+}
+
+/** The signed-in user's time zone from their Jira profile, for dates the agent writes. */
+export async function userTimeZone(): Promise<string | undefined> {
+  try {
+    const res = await api.asUser().requestJira(route`/rest/api/3/myself`, { headers: { Accept: 'application/json' } });
+    if (!res.ok) return undefined;
+    return ((await res.json()) as { timeZone?: string }).timeZone || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function adfDoc(text: string) {
   return { type: 'doc', version: 1, content: text.split('\n\n').map((para) => ({ type: 'paragraph', content: para.split('\n').flatMap((line, i) => [...(i ? [{ type: 'hardBreak' }] : []), ...(line ? [{ type: 'text', text: line }] : [])]) })) };
 }
 
 /** Label the request with its tier, set the due date, and add an internal note. */
-export async function applyTriage(key: string, tierLabel: string, dueDate: string, note: string): Promise<{ dueSet: boolean }> {
+export async function applyTriage(key: string, tierLabel: string, dueDate: string, note: string, as: Caller = 'user'): Promise<{ dueSet: boolean }> {
   const old = ['fixday-emergency', 'fixday-urgent', 'fixday-routine'].filter((l) => l !== tierLabel);
   const update = (withDue: boolean) =>
-    api.asUser().requestJira(route`/rest/api/3/issue/${key}`, {
+    jira(as).requestJira(route`/rest/api/3/issue/${key}`, {
       method: 'PUT',
       headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
       body: JSON.stringify({ update: { labels: [...old.map((l) => ({ remove: l })), { add: tierLabel }] }, ...(withDue ? { fields: { duedate: dueDate } } : {}) }),
@@ -91,12 +116,15 @@ export async function applyTriage(key: string, tierLabel: string, dueDate: strin
   let dueSet = true;
   // Some request types hide the due date: label it anyway and put the date in the note.
   if (res.status === 400) {
+    const errors = await fieldErrors(res);
+    if (errors.includes('labels')) throw new Error(`Jira will not let Fixday label ${key}. Add the Labels field to this request type's screens, then try again.`);
     dueSet = false;
     res = await update(false);
+    if (res.status === 400) throw new Error(`Jira refused the update to ${key}: ${(await fieldErrors(res)).join(', ') || 'no reason given'}.`);
   }
   if (res.status === 401 || res.status === 403) throw new Error(`You cannot edit ${key}.`);
   if (!res.ok) throw new Error(`Jira did not update ${key} (${res.status}).`);
-  const comment = await api.asUser().requestJira(route`/rest/api/3/issue/${key}/comment`, {
+  const comment = await jira(as).requestJira(route`/rest/api/3/issue/${key}/comment`, {
     method: 'POST',
     headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
     // Internal in Jira Service Management, so the tenant never sees the triage note.
@@ -125,7 +153,11 @@ export async function createRequests(projectKey: string, items: { summary: strin
     body: JSON.stringify({ issueUpdates: items.map((it) => ({ fields: { project: { key: projectKey }, issuetype: { id: type.id }, summary: it.summary, description: adfDoc(it.description), labels: [label] } })) }),
   });
   if (res.status === 401 || res.status === 403) throw new Error(`You cannot create requests in ${projectKey}.`);
-  const out = (await res.json()) as { issues?: { key: string }[]; errors?: unknown[] };
-  if (!out.issues?.length) throw new Error(`Jira did not create the sample requests in ${projectKey} (${res.status}).`);
+  const out = (await res.json()) as { issues?: { key: string }[]; errors?: { elementErrors?: { errors?: Record<string, string>; errorMessages?: string[] } }[] };
+  if (!out.issues?.length) {
+    const first = out.errors?.[0]?.elementErrors;
+    const why = first ? [...Object.entries(first.errors ?? {}).map(([f, m]) => `${f}: ${m}`), ...(first.errorMessages ?? [])].join('; ') : '';
+    throw new Error(`Jira did not create the sample requests in ${projectKey}${why ? `: ${why}` : ` (${res.status})`}.`);
+  }
   return out.issues.map((i) => i.key);
 }
