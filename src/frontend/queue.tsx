@@ -4,7 +4,7 @@ import { invoke } from '@forge/bridge';
 import type { Tier } from '../core/triage';
 
 interface Item { key: string; summary: string; url: string; tier: Tier; reason: string; safetyLine: boolean; trade: string; respondBy: string; respondByText: string; applied: boolean; override?: Tier; unit: string }
-interface QueueData { projectKey?: string; auto?: boolean; counts?: Record<Tier, number>; items?: Item[]; error?: string }
+interface QueueData { projectKey?: string; auto?: boolean; handSet?: number; counts?: Record<Tier, number>; items?: Item[]; error?: string }
 
 const LOOK: Record<Tier, { label: string; appearance: 'removed' | 'moved' | 'default' }> = {
   emergency: { label: 'Emergency', appearance: 'removed' },
@@ -62,7 +62,7 @@ function App() {
   }
   if (data.error || !data.items || !data.counts) return <SectionMessage appearance="error" title="Fixday could not read this project"><Text>{data.error ?? 'Unknown problem.'}</Text></SectionMessage>;
 
-  const unapplied = data.items.filter((i) => !i.applied).length;
+  const unapplied = data.items.filter((i) => !i.applied && !i.override).length;
   const setAuto = async (on: boolean) => {
     setBusy('auto');
     setNotice(null);
@@ -102,6 +102,7 @@ function App() {
         <Button onClick={sample} isDisabled={busy !== null}>{busy === 'sample' ? 'Creating...' : 'Create sample requests'}</Button>
         <Button appearance="subtle" onClick={() => void load()} isDisabled={busy !== null}>Refresh</Button>
       </Inline>
+      {!!data.handSet && <Text color="color.text.subtle">{`${data.handSet} request${data.handSet === 1 ? ' has' : 's have'} a tier set by hand. Fixday leaves ${data.handSet === 1 ? 'it' : 'them'} alone; open one to compare.`}</Text>}
       <Inline space="space.100" alignBlock="center">
         <Toggle id="fixday-auto" label="Auto-triage new requests" isChecked={!!data.auto} isDisabled={busy !== null} onChange={() => void setAuto(!data.auto)} />
         <Text>{data.auto ? 'Auto-triage is on: every new request in this project gets its label, due date and internal note as soon as it arrives.' : 'Auto-triage new requests: label each new request, set its due date and add the internal note as soon as it arrives.'}</Text>

@@ -104,7 +104,7 @@ modules:
       function: fn-check-reply
       actionVerb: GET
       description: Checks a tenant reply you rewrote. Returns ok, or the lines
-        that must go back in word for word (the safety instruction, the 911
+        that must go back in word for word (the safety instruction, the respond-by time, the 911
         line and the reference). Run it on every rewritten reply before showing
         it.
       inputs:

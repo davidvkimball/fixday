@@ -111,7 +111,7 @@ export interface TriageOptions {
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 /** Freezing weather, and why: said in the request, a low temperature, or the cold months. */
-export function weather(text: string, createdAt: Date, override?: boolean): { cold: boolean; why: string } {
+export function weather(text: string, createdAt: Date, override?: boolean, timeZone = 'America/Los_Angeles'): { cold: boolean; why: string } {
   if (typeof override === 'boolean') return { cold: override, why: override ? 'freezing weather set by the caller' : 'not freezing, set by the caller' };
   const word = /\b(freezing|below zero|snow|snowing|icy|ice storm|frost|cold snap)\b/i.exec(text);
   if (word) return { cold: true, why: `the tenant says "${word[1].toLowerCase()}"` };
@@ -123,7 +123,13 @@ export function weather(text: string, createdAt: Date, override?: boolean): { co
     const unit = (deg[3] ?? deg[4] ?? deg[5] ?? 'f').toLowerCase().startsWith('c') ? 'C' : 'F';
     if (unit === 'C' ? n <= 13 : n <= 55) return { cold: true, why: `the tenant says it is ${n}${unit}` };
   }
-  const m = createdAt.getUTCMonth();
+  // The month where the manager is (Pacific by default), not UTC, so a request on the night of March 31 is still March.
+  let m = createdAt.getUTCMonth();
+  try {
+    m = Number(new Intl.DateTimeFormat('en-US', { timeZone, month: 'numeric' }).format(createdAt)) - 1;
+  } catch {
+    // Unknown zone: UTC month.
+  }
   return m >= 10 || m <= 2 ? { cold: true, why: `it is ${MONTHS[m]}` } : { cold: false, why: `no cold mentioned and it is ${MONTHS[m]}` };
 }
 

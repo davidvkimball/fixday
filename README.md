@@ -15,7 +15,7 @@ Built for Codegeist 2026, Apps for Specialized Industries.
 3. The queue now shows **3 Emergency, 1 Urgent, 2 Routine**, emergencies first: the gas smell in 3B, water dripping from a ceiling light in Apt 12, and no heat in 7A (the row says why it counts as freezing: the tenant says "freezing"). Each row says why, who to send, and when you need to respond. The dripping faucet and the noisy dishwasher stay routine.
 4. Open the gas request. The **Fixday** panel shows the tier, the safety rule that set it, what to tell the tenant right now, the trade and the deadline. Click **Tenant reply** and **Work order** to see the drafts.
 5. Click **Apply triage**. Fixday labels the request `fixday-emergency`, sets the due date and adds an internal note (tenants do not see it). Back on the queue, **Apply triage to 5 requests** does the rest in one click. Switch on **Auto-triage new requests** and every request created from then on gets its label, due date and note as it arrives (create one by hand to see it).
-6. Open Rovo chat, pick the **Fixday** agent and ask "What should I handle first in MAINT?" (use your project key), then "Draft the tenant reply for MAINT-1 and make it warmer". The agent rewrites the tone, then runs **check-reply** on its own version: code confirms the safety instruction, the 911 line and the reference are still there word for word before you see it. It applies triage only after you say yes.
+6. Open Rovo chat, pick the **Fixday** agent and ask "What should I handle first in MAINT?" (use your project key), then "Draft the tenant reply for MAINT-1 and make it warmer". The agent rewrites the tone, then runs **check-reply** on its own version: code confirms the safety instruction, the respond-by time, the 911 line and the reference are still there word for word before you see it. It applies triage only after you say yes.
 
 ## Why
 
@@ -54,7 +54,7 @@ Defaults are for the United States: 911, Fahrenheit (Celsius is understood too) 
 | draft-tenant-reply | The reply template, plus the safety line the agent must keep word for word |
 | draft-work-order | The work order for the vendor: priority, trade, deadline, unit, the tenant's own words |
 | apply-triage | Labels the request, sets the due date and adds an internal note. Only after the user agrees. Leaves a tier a person set by hand unless the user asks to replace it, and never adds a second note |
-| check-reply | Checks a reply the agent rewrote: the safety instruction, the 911 line and the reference must still be there word for word, or it lists what to put back |
+| check-reply | Checks a reply the agent rewrote: the safety instruction, the respond-by time, the 911 line and the reference must still be there word for word, or it lists what to put back |
 | triage-queue | The project's open requests, emergencies first, then whatever is due soonest |
 
 The agent works on the request you are looking at, or any key you give it. Times it writes are in your Jira profile's time zone.
@@ -69,7 +69,7 @@ Requirements: Node 22 or 24, pnpm, the Forge CLI, an Atlassian developer site wi
 
 ```sh
 pnpm install
-pnpm check          # typecheck, manifest validation, 30 tests
+pnpm check          # typecheck, manifest validation, 35 tests
 forge register      # once, gives the app your own id
 forge deploy
 forge install --product jira --site <your-site>.atlassian.net

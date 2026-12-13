@@ -284,7 +284,8 @@ test('a tier a person set by hand is shown and kept, unless they ask to replace 
   assert.equal(v.applied, false);
   const q = await call('queue', onProject);
   assert.equal(q.items[0].override, 'urgent');
-  assert.equal(q.items[0].applied, true);
+  assert.equal(q.items[0].applied, false);
+  assert.equal(q.handSet, 1);
   assert.deepEqual((await call('applyAll', onProject)).done, []);
   const kept = await app.actionApplyTriage({ issueKey: key });
   assert.equal(kept.override, 'urgent');
@@ -325,4 +326,52 @@ test('auto-triage uses the time zone of the person who switched it on', async ()
   const created = Date.parse(issues.get(key)!.created) + 4 * HOUR;
   const eastern = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }).format(new Date(created));
   assert.ok(note.includes(eastern), `${note} should include ${eastern}`);
+});
+
+test('Fixday\'s own older label is not mistaken for a hand-set tier after the request changes', async () => {
+  const key = add('Kitchen faucet dripping', 'Unit 2C');
+  await call('apply', onIssue(key));
+  assert.deepEqual(issues.get(key)!.labels, ['fixday-routine']);
+  issues.get(key)!.description = 'Unit 2C. Now I smell gas near the stove too.';
+  const v = await call('panel', onIssue(key));
+  assert.equal(v.triage.tier, 'emergency');
+  assert.equal(v.override, undefined);
+  assert.equal(v.applied, false);
+  const r = await app.actionApplyTriage({ issueKey: key });
+  assert.equal(r.label, 'fixday-emergency');
+  assert.deepEqual(issues.get(key)!.labels, ['fixday-emergency']);
+});
+
+test('a half-finished apply (label set, note failed) can be finished later', async () => {
+  const key = add('No hot water', 'Apartment 4');
+  issues.get(key)!.labels.push('fixday-urgent'); // as if the label went through and the note did not
+  const v = await call('panel', onIssue(key));
+  assert.equal(v.applied, false);
+  assert.equal(v.override, undefined);
+  const r = await call('apply', onIssue(key));
+  assert.equal(r.unchanged, undefined);
+  assert.equal(issues.get(key)!.comments.length, 1);
+  assert.equal((await call('panel', onIssue(key))).applied, true);
+});
+
+test('auto-triage still works for a project switched on by an older version', async () => {
+  (g.__kvs as Map<string, unknown>).set('auto:MAINT', true);
+  assert.equal((await call('queue', onProject)).auto, true);
+  const key = add('Smell of gas', 'Unit 3B');
+  const r = await app.onIssueCreated({ issue: { key, fields: { project: { key: 'MAINT' } } } });
+  assert.equal(r.label, 'fixday-emergency');
+});
+
+test('check-reply wants the exact key, the respond-by time and the 911 line on every reply', async () => {
+  for (let i = 0; i < 11; i++) add('Kitchen faucet dripping', 'Unit 2C');
+  const key = 'MAINT-1';
+  const { draft } = await app.actionDraftReply({ issueKey: key });
+  assert.equal((await app.actionCheckReply({ issueKey: key, reply: draft })).ok, true);
+  const wrongKey = draft.replace(/MAINT-1\b/, 'MAINT-11');
+  const r1 = await app.actionCheckReply({ issueKey: key, reply: wrongKey });
+  assert.ok(r1.missing.some((m: string) => m.startsWith('Reference')), JSON.stringify(r1));
+  const noTime = draft.replace(/by [A-Z][a-z]{2}, [A-Z][a-z]{2} \d+, \d+:\d{2} [AP]M/, 'soon');
+  assert.ok((await app.actionCheckReply({ issueKey: key, reply: noTime })).missing.some((m: string) => /respond-by/.test(m)));
+  const no911 = draft.replace(/ If anyone is in danger, call 911 first\./, '');
+  assert.ok((await app.actionCheckReply({ issueKey: key, reply: no911 })).missing.some((m: string) => /911/.test(m)));
 });

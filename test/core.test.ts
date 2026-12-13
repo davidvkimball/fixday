@@ -156,3 +156,9 @@ test('heating failures say why the weather did or did not make them an emergency
   const reply = tenantReply({ key: 'M-1', summary: 'No heat', description: '', createdAt: WINTER }, r);
   assert.match(reply, /emergency \(no heat in freezing weather\)/);
 });
+
+test('the weather month is the manager\'s month, not UTC', () => {
+  // 6 PM Pacific on March 31 is already April 1 in UTC: still March (cold) for a Pacific manager.
+  assert.match(t('No heat in the bedroom', '2026-04-01T01:00:00Z').reason, /it is March/);
+  assert.equal(t('No heat in the bedroom', '2026-04-01T01:00:00Z').tier, 'emergency');
+});
